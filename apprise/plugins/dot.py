@@ -268,14 +268,55 @@ class NotifyDot(NotifyBase):
         # Link for tap-to-interact navigation.
         self.link = link if isinstance(link, str) else None
 
-        # Border for the Image API
-        self.border = border
+        # Border for the Image API (0 = white, 1 = black)
+        self.border = None
+        if border is not None:
+            try:
+                self.border = int(border)
+                if not (0 <= self.border <= 1):
+                    raise ValueError()
+
+            except (TypeError, ValueError):
+                self.border = None
+                self.logger.warning(
+                    "The specified Dot border (%s) is not valid. "
+                    "Must be 0 or 1",
+                    border,
+                )
 
         # Dither type for Image API
-        self.dither_type = dither_type
+        self.dither_type = None
+        if dither_type is not None:
+            self.dither_type = (
+                dither_type.strip().upper()
+                if isinstance(dither_type, str)
+                and dither_type.strip().upper() in DOT_DITHER_TYPES
+                else None
+            )
+            if self.dither_type is None:
+                self.logger.warning(
+                    "The specified Dot dither type (%s) is not valid. "
+                    "Must be one of: %s",
+                    dither_type,
+                    ", ".join(DOT_DITHER_TYPES),
+                )
 
         # Dither kernel for the Image API
-        self.dither_kernel = dither_kernel
+        self.dither_kernel = None
+        if dither_kernel is not None:
+            self.dither_kernel = (
+                dither_kernel.strip().upper()
+                if isinstance(dither_kernel, str)
+                and dither_kernel.strip().upper() in DOT_DITHER_KERNELS
+                else None
+            )
+            if self.dither_kernel is None:
+                self.logger.warning(
+                    "The specified Dot dither kernel (%s) is not valid. "
+                    "Must be one of: %s",
+                    dither_kernel,
+                    ", ".join(DOT_DITHER_KERNELS),
+                )
 
         # Task Key for specifying which content to update
         self.task_key = (

@@ -33,6 +33,7 @@ from urllib.parse import parse_qs, urlparse
 
 from helpers import AppriseURLTester
 
+import apprise
 from apprise.plugins.dot import NotifyDot
 
 
@@ -1270,3 +1271,66 @@ def test_notify_dot_debug_logging_branch():
         mock.patch("requests.post", return_value=resp),
     ):
         assert dot.send("body", "title")
+
+
+def test_notify_dot_image_mode_dither_and_border_values():
+    """Dither values are matched in any case; bad values are not sent."""
+    # Lower case dither values (e.g. from a YAML config) are accepted
+    obj = apprise.Apprise.instantiate(
+        "dot://token@device/image/?image=aW1n&dither_type=ordered"
+        "&dither_kernel=atkinson&border=1"
+    )
+    assert isinstance(obj, NotifyDot)
+    assert obj.dither_type == "ORDERED"
+    assert obj.dither_kernel == "ATKINSON"
+    assert obj.border == 1
+
+    resp = mock.Mock()
+    resp.status_code = 200
+    with mock.patch("requests.post", return_value=resp) as mock_post:
+        assert obj.notify(body="test")
+
+    payload = json.loads(mock_post.call_args[1]["data"])
+    assert payload["ditherType"] == "ORDERED"
+    assert payload["ditherKernel"] == "ATKINSON"
+    assert payload["border"] == 1
+
+    # The values survive a url() round trip
+    obj = apprise.Apprise.instantiate(obj.url())
+    assert isinstance(obj, NotifyDot)
+    assert obj.dither_type == "ORDERED"
+    assert obj.dither_kernel == "ATKINSON"
+    assert obj.border == 1
+
+    # Unknown dither values and an out of range border are dropped,
+    # so the Dot. API applies its own defaults
+    obj = apprise.Apprise.instantiate(
+        "dot://token@device/image/?image=aW1n&dither_type=invalid"
+        "&dither_kernel=invalid&border=2"
+    )
+    assert isinstance(obj, NotifyDot)
+    assert obj.dither_type is None
+    assert obj.dither_kernel is None
+    assert obj.border is None
+
+    with mock.patch("requests.post", return_value=resp) as mock_post:
+        assert obj.notify(body="test")
+
+    payload = json.loads(mock_post.call_args[1]["data"])
+    assert "ditherType" not in payload
+    assert "ditherKernel" not in payload
+    assert "border" not in payload
+
+    for border in (-1, "abc", None):
+        dot = NotifyDot(
+            apikey="token",
+            device_id="device",
+            mode="image",
+            image_data="aW1n",
+            border=border,
+            dither_type=42,
+            dither_kernel=42,
+        )
+        assert dot.border is None
+        assert dot.dither_type is None
+        assert dot.dither_kernel is None
